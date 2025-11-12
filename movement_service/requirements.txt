@@ -1,0 +1,19 @@
+# Framework utama
+fastapi==0.115.0
+uvicorn==0.30.1
+gunicorn==21.2.0
+
+# ORM dan Database
+SQLAlchemy==2.0.34
+pymysql==1.1.0
+
+# mysqlclient==2.2.4           # Uncomment kalau pakai MySQL
+
+# HTTP client
+httpx==0.27.2
+
+# Environment management
+python-dotenv==1.0.1
+
+# Utilities dan dependencies umum
+pydantic==2.9.2

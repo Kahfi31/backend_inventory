@@ -1,0 +1,27 @@
+# Framework utama
+fastapi==0.115.0
+uvicorn==0.30.1
+gunicorn==21.2.0
+
+# ORM dan Database
+SQLAlchemy==2.0.34
+pymysql==1.1.0
+# mysqlclient==2.2.4           # Uncomment kalau pakai MySQL
+
+# Security & Authentication
+python-jose==3.3.0             # Untuk JWT
+passlib[bcrypt]==1.7.4         # Untuk hash password
+email-validator==2.2.0         # Untuk validasi email di schema/user
+
+# Environment & Config
+python-dotenv==1.0.1
+python-multipart==0.0.20
+
+# HTTP Client
+requests==2.32.3
+
+# Middleware & CORS
+starlette==0.37.2              # Dipakai internal oleh FastAPI, tambahkan agar versi fix
+
+# Utility tambahan
+pydantic==2.9.2

@@ -1,0 +1,67 @@
+
+services:
+  user_service:
+    build: ./user_service
+    container_name: user_service
+    command: gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --error-logfile -
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./user_service/.env
+    volumes:
+      - ./user_service:/app
+    restart: always
+    networks:
+      - backend
+
+  item_service:
+    build: ./item_service
+    container_name: item_service
+    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8001 --access-logfile - --error-logfile -
+    ports:
+      - "8001:8001"
+    env_file:
+      - ./item_service/.env
+    volumes:
+      - ./item_service:/app
+    restart: always
+    depends_on:
+      - user_service
+    networks:
+      - backend
+
+  movement_service:
+    build: ./movement_service
+    container_name: movement_service
+    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8002 --access-logfile - --error-logfile -
+    ports:
+      - "8002:8002"
+    env_file:
+      - ./movement_service/.env
+    volumes:
+      - ./movement_service:/app
+    restart: always
+    depends_on:
+      - item_service
+    networks:
+      - backend
+
+  material_consume_service:
+    build: ./material_consume_service
+    container_name: material_consume_service
+    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8003 --access-logfile - --error-logfile -
+    ports:
+      - "8003:8003"
+    env_file:
+      - ./material_consume_service/.env
+    volumes:
+      - ./material_consume_service:/app
+    restart: always
+    depends_on:
+      - movement_service
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge
