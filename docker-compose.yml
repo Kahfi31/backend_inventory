@@ -1,23 +1,30 @@
+version: "3.9"
 
 services:
   user_service:
-    build: ./user_service
+    build:
+      context: ./user_service
     container_name: user_service
-    command: gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --error-logfile -
-    ports:
-      - "8000:8000"
+    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
+    restart: always
     env_file:
       - ./user_service/.env
     volumes:
       - ./user_service:/app
-    restart: always
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
     networks:
       - backend
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
 
   item_service:
     build: ./item_service
     container_name: item_service
-    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8001 --access-logfile - --error-logfile -
+    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8001
     ports:
       - "8001:8001"
     env_file:
@@ -33,7 +40,7 @@ services:
   movement_service:
     build: ./movement_service
     container_name: movement_service
-    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8002 --access-logfile - --error-logfile -
+    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8002
     ports:
       - "8002:8002"
     env_file:
@@ -49,7 +56,7 @@ services:
   material_consume_service:
     build: ./material_consume_service
     container_name: material_consume_service
-    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8003 --access-logfile - --error-logfile -
+    command: gunicorn main:app -w 17 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8003
     ports:
       - "8003:8003"
     env_file:
@@ -59,6 +66,32 @@ services:
     restart: always
     depends_on:
       - movement_service
+    networks:
+      - backend
+
+  redis:
+    image: redis:7.0
+    container_name: redis_service
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - backend
+    command: ["redis-server", "--appendonly", "yes"]
+  
+  nginx:
+    image: nginx:latest
+    container_name: nginx_gateway
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - user_service
+      - item_service
+      - movement_service
+      - material_consume_service
     networks:
       - backend
 

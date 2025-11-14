@@ -5,9 +5,11 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime, timedelta
 from jose import JWTError, jwt
-import os, secrets, smtplib
+import os
+import secrets
 from dotenv import load_dotenv
 import requests as py_requests
+
 from database import get_db, engine
 from models import Base, User
 from schemas import (
@@ -21,9 +23,7 @@ from schemas import (
     OTPVerify,
     ResetPasswordRequest,
 )
-from utils import get_password_hash, verify_password
-from utils import send_otp_email  # SMTP utility dipanggil dari utils
-import secrets
+from utils import get_password_hash, verify_password, send_otp_email, cache_user, get_cached_user
 
 # ==============================================
 # 🚀 Setup & Konfigurasi
@@ -68,11 +68,16 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     )
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id: int = payload.get("sub")
-        if user_id is None:
+        sub = payload.get("sub")
+        if sub is None:
+            raise credentials_exception
+        try:
+            user_id = int(sub)
+        except (ValueError, TypeError):
             raise credentials_exception
     except JWTError:
         raise credentials_exception
+
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
         raise credentials_exception
@@ -95,7 +100,6 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
     db.refresh(db_user)
 
     access_token = create_access_token(data={"sub": str(db_user.id)})
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     return {"access_token": access_token, "token_type": "bearer", "user": db_user}
 
 @app.post("/login", response_model=Token)
@@ -166,6 +170,16 @@ async def reset_password(request: ResetPasswordRequest, db: Session = Depends(ge
     db.commit()
 
     del otp_storage[request.email]
+    # Invalidate cache for this user if present
+    try:
+        # if utils.cache_user implemented invalidation, you can call it here; otherwise delete directly:
+        import redis as _redis, json as _json
+        redis_host = os.getenv("REDIS_HOST", "redis_service")
+        r = _redis.Redis(host=redis_host, port=6379, decode_responses=True)
+        r.delete(f"user:{user.id}")
+    except Exception:
+        pass
+
     return {"message": "Password successfully reset"}
 
 
@@ -174,7 +188,14 @@ async def reset_password(request: ResetPasswordRequest, db: Session = Depends(ge
 # ==============================================
 @app.get("/users/me", response_model=UserResponse)
 def get_me(current_user: User = Depends(get_current_user)):
+    cached = get_cached_user(current_user.id)
+    if cached:
+        return cached
+
+    # Jika belum ada di redis
+    cache_user(current_user)
     return current_user
+
 
 @app.get("/users/", response_model=List[UserResponse])
 def get_users(db: Session = Depends(get_db)):
@@ -182,10 +203,21 @@ def get_users(db: Session = Depends(get_db)):
 
 @app.get("/users/{user_id}", response_model=UserResponse)
 def get_user_by_id(user_id: int, db: Session = Depends(get_db)):
+    # 1. Cek Redis dulu
+    cached = get_cached_user(user_id)
+    if cached:
+        return cached
+
+    # 2. Kalau tidak ada → ambil dari DB
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+
+    # 3. Simpan ke Redis untuk lain waktu
+    cache_user(user)
+
     return user
+
 
 @app.put("/users/me/update", response_model=UserResponse)
 def update_user_profile(
@@ -206,6 +238,13 @@ def update_user_profile(
 
     db.commit()
     db.refresh(user)
+
+    # Update cache Redis jika tersedia
+    try:
+        cache_user(user)
+    except Exception:
+        pass
+
     return user
 
 @app.post("/login-google", response_model=dict)
@@ -238,7 +277,21 @@ async def login_google_backend(access_token: str = Body(..., embed=True), db: Se
     return {"access_token": access_token_jwt, "token_type": "bearer"}
 
 @app.post("/users/batch")
-def get_users_batch(payload: dict, db: Session = Depends(get_db)):
+def get_users_batch(payload: dict = Body(...), db: Session = Depends(get_db)):
     ids = payload.get("ids", [])
-    users = db.query(User).filter(User.id.in_(ids)).all()
-    return [{"id": u.id, "nama": u.nama} for u in users]
+    result = []
+
+    for user_id in ids:
+        cached = get_cached_user(user_id)
+
+        if cached:
+            result.append({"id": cached["id"], "nama": cached["nama"]})
+            continue
+
+        # Fetch dari DB jika tidak ada di Redis
+        user = db.query(User).filter(User.id == user_id).first()
+        if user:
+            cache_user(user)
+            result.append({"id": user.id, "nama": user.nama})
+
+    return result

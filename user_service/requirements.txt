@@ -25,3 +25,6 @@ starlette==0.37.2              # Dipakai internal oleh FastAPI, tambahkan agar v
 
 # Utility tambahan
 pydantic==2.9.2
+
+# Redis Cache
+redis==5.0.4
